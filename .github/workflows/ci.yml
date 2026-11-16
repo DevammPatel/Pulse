@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            airflow/requirements-dbt.txt
+
+      # The Spark tests run real Spark, which needs Java.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Tests
+        run: pytest
+
+      - name: Compose file is valid
+        run: docker compose --profile "*" config -q
+
+      # Parses every model, test and YAML file. It does not need Trino.
+      - name: dbt project parses
+        run: |
+          pip install -r airflow/requirements-dbt.txt
+          cd dbt
+          dbt deps --profiles-dir .
+          dbt parse --profiles-dir .
+
+  stack:
+    name: Docker stack smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The smoke test checks that the stack works, not how fast it is, so the
+      # producer runs slower than the default 10,000 ticks a second.
+      TARGET_EPS: "2000"
+      # Yahoo Finance is not needed to test the pipeline.
+      USE_LIVE_FEED: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build images
+        run: docker compose --profile full build
+
+      - name: Start the stack
+        run: docker compose --profile full up -d
+
+      # Waits for candles, checks every table through Trino, runs the quality
+      # gate and dbt, queries through Grafana, restarts Spark, runs the Airflow DAG.
+      - name: Smoke test
+        run: ./scripts/smoke_test.sh
+
+      - name: Service logs
+        if: failure()
+        run: docker compose --profile "*" logs --tail=200
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile "*" down -v
