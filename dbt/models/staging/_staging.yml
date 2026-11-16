@@ -1,0 +1,10 @@
+version: 2
+
+models:
+  - name: stg_market_ticks
+    description: "Typed view over the silver ticks."
+  - name: stg_ohlc_1min
+    description: "Typed view over the 1-minute candles. The marts are built from this."
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [symbol, window_start]

@@ -1,0 +1,4 @@
+great-expectations==0.18.19
+trino[sqlalchemy]==0.328.0
+sqlalchemy<2
+numpy<2
