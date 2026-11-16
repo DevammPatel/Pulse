@@ -1,21 +1,19 @@
 #!/bin/sh
-# Bootstraps Superset: installs the Trino driver, initialises the metadata DB,
-# creates an admin user, registers the Trino database connection, then serves.
+# Start Superset: prepare its metadata database, create the admin user,
+# add the Trino connection, then serve.
 set -e
-
-pip install --no-cache-dir "trino[sqlalchemy]" sqlalchemy-trino || true
 
 superset db upgrade
 
 superset fab create-admin \
-  --username admin --firstname admin --lastname admin \
-  --email admin@example.com --password admin || true
+  --username "${SUPERSET_USER:-admin}" --firstname Pulse --lastname Admin \
+  --email admin@example.com --password "${SUPERSET_PASSWORD:-admin}" || true
 
 superset init
 
-# Register the Trino connection so the Delta marts are queryable in the UI.
+# So the lake's tables can be queried in SQL Lab straight away.
 superset set-database-uri \
   --database_name "Trino Lakehouse" \
-  --uri "trino://admin@trino:8080/delta" || true
+  --uri "trino://superset@trino:8080/delta"
 
-/usr/bin/run-server.sh
+exec /usr/bin/run-server.sh
