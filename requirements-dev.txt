@@ -5,4 +5,4 @@ pytest==8.3.3
 pyyaml==6.0.2
 # The Spark tests also need Java 17. Without pyspark they are skipped;
 # `make test-spark` runs them inside the Spark image instead.
-pyspark==3.5.1
+pyspark==3.5.8

@@ -121,3 +121,11 @@ def test_dbt_sources_are_the_registered_tables():
     assert (sources["database"], sources["schema"]) == ("delta", "market")
     assert {t["name"] for t in sources["tables"]} == {
         "bronze_market_ticks", "silver_market_ticks", "gold_ohlc_1min"}
+
+
+def test_spark_restarts_after_a_failure():
+    # The job kills a JVM that hangs after a failure; that only works when the
+    # JVM is not PID 1, and Docker only restarts a container that exits.
+    spark = SERVICES["spark"]
+    assert spark.get("init") is True
+    assert spark.get("restart") == "unless-stopped"

@@ -183,6 +183,7 @@ services:
       MAINTENANCE_INTERVAL_MIN: ${MAINTENANCE_INTERVAL_MIN:-15}
       SPARK_CORES: ${SPARK_CORES:-2}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-768m}
+      SPARK_STATE_MEMORY_MB: ${SPARK_STATE_MEMORY_MB:-128}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:4040:4040"  # Spark UI
     volumes:
@@ -196,6 +197,9 @@ services:
     # RocksDB, Spark's buffers and the JVM itself.
     cpus: ${SPARK_CPU_LIMIT:-3}
     mem_limit: ${SPARK_MEM_LIMIT:-1536m}
+    # A small init process is PID 1, so the job can kill a JVM that hangs
+    # after a failure, and Docker then restarts the container.
+    init: true
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------

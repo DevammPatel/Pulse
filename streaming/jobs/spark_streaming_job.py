@@ -15,6 +15,7 @@ in transforms.py; table upkeep (retention, compaction, vacuum) is in
 maintenance.py and runs on a background thread of this same driver.
 """
 import os
+import subprocess
 import threading
 
 from pyspark.sql import SparkSession
@@ -31,6 +32,14 @@ LAKE = f"s3a://{os.getenv('LAKE_BUCKET', 'lakehouse')}"
 CHECKPOINT_DIR = os.getenv("CHECKPOINT_DIR", "/checkpoints")
 
 MAX_OFFSETS_PER_TRIGGER = int(os.getenv("MAX_OFFSETS_PER_TRIGGER", "200000"))
+# How many of the table's files silver and gold read per micro-batch. Bronze
+# writes up to three files a batch, so 12 is about four of its batches.
+MAX_FILES_PER_TRIGGER = int(os.getenv("MAX_FILES_PER_TRIGGER", "12"))
+# The memory RocksDB may use for de-duplication and candle state. It is a hard
+# limit: a micro-batch that needs more fails.
+STATE_MEMORY_MB = int(os.getenv("SPARK_STATE_MEMORY_MB", "128"))
+# After a query fails, how long the JVM gets to shut down before it is killed.
+EXIT_TIMEOUT_SECONDS = 60
 RAW_RETENTION_HOURS = int(os.getenv("RAW_RETENTION_HOURS", "2"))
 MAINTENANCE_INTERVAL_MIN = int(os.getenv("MAINTENANCE_INTERVAL_MIN", "15"))
 VACUUM_RETAIN_HOURS = int(os.getenv("VACUUM_RETAIN_HOURS", "1"))
@@ -90,7 +99,7 @@ def build_spark():
         # the batch itself, and the silver table fell further and further behind.
         .config("spark.sql.streaming.stateStore.rocksdb.changelogCheckpointing.enabled", "true")
         .config("spark.sql.streaming.stateStore.rocksdb.boundedMemoryUsage", "true")
-        .config("spark.sql.streaming.stateStore.rocksdb.maxMemoryUsageMB", "128")
+        .config("spark.sql.streaming.stateStore.rocksdb.maxMemoryUsageMB", str(STATE_MEMORY_MB))
         # Compaction merges files below this size into files of about this size,
         # and leaves the ones it already made alone.
         .config("spark.databricks.delta.optimize.minFileSize", str(128 * 1024 * 1024))
@@ -125,6 +134,9 @@ def read_table(spark, path):
         # Read what is already in the table oldest first, so a restart from
         # scratch does not treat older rows as late and drop them.
         .option("withEventTimeOrder", "true")
+        # Cap a micro-batch. After a stall the stream would otherwise read the
+        # whole backlog at once, and one huge batch can run RocksDB out of memory.
+        .option("maxFilesPerTrigger", MAX_FILES_PER_TRIGGER)
         .load(path)
     )
 
@@ -220,9 +232,28 @@ def main():
             # start redoes it from the checkpoint.
             print("[streaming] stopped", flush=True)
             return
-        raise  # a query failed: exit non-zero so Docker restarts the job
+        # A query failed: exit non-zero so Docker restarts the job. The JVM
+        # can hang on the way out (a RocksDB write stuck waiting for memory
+        # kept it alive with every query stopped), so make sure it goes.
+        kill_jvm_after(EXIT_TIMEOUT_SECONDS)
+        raise
     finally:
         stop_background.set()
+
+
+def kill_jvm_after(seconds):
+    """Kill the JVM if it is still running `seconds` from now.
+
+    The JVM started this Python process, so it is the parent. The killer runs
+    in its own session, so it outlives this process. The container runs with
+    an init process (`init: true`), so the JVM is not PID 1 and SIGKILL reaches it.
+    """
+    subprocess.Popen(
+        ["sh", "-c", f"sleep {int(seconds)}; kill -9 {os.getppid()} 2>/dev/null"],
+        start_new_session=True,
+    )
+    print(f"[streaming] a query failed; exiting (the JVM is killed if it is still up in {seconds} s)",
+          flush=True)
 
 
 def context_stopped(spark):

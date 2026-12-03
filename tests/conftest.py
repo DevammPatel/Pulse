@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-DELTA_PACKAGE = "io.delta:delta-spark_2.12:3.2.0"  # the version the job runs with
+DELTA_PACKAGE = "io.delta:delta-spark_2.12:3.3.2"  # the version the job runs with
 
 
 @pytest.fixture(scope="session")
