@@ -129,3 +129,10 @@ def test_spark_restarts_after_a_failure():
     spark = SERVICES["spark"]
     assert spark.get("init") is True
     assert spark.get("restart") == "unless-stopped"
+
+
+def test_trino_has_time_to_start():
+    # Everything that queries the lake waits for Trino to be healthy. On a busy
+    # machine its plugins take more than the image's default 40 seconds to load.
+    check = SERVICES["trino"]["healthcheck"]
+    assert int(check["start_period"].rstrip("s")) >= 120
