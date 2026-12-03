@@ -1,4 +1,4 @@
-# dbt-trino profile. Trino reads/writes the same Delta tables on MinIO.
+# dbt-trino profile. Trino has no password here, so nothing in this file is secret.
 market_lakehouse:
   target: dev
   outputs:
@@ -9,6 +9,6 @@ market_lakehouse:
       host: "{{ env_var('TRINO_HOST', 'trino') }}"
       port: "{{ env_var('TRINO_PORT', '8080') | int }}"
       database: delta          # Trino catalog
-      schema: analytics        # default target schema (created if missing)
-      threads: 4
+      schema: analytics        # models without a +schema land here
+      threads: 2
       http_scheme: http

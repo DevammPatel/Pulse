@@ -1,24 +1,35 @@
-# Data Quality (Great Expectations)
+# Data quality (Great Expectations)
 
-`run_checkpoint.py` validates the **silver** Delta table on every batch run and
-exits non-zero when a critical expectation fails, so Airflow gates downstream
-dbt models on clean data.
+`run_checkpoint.py` checks the recent ticks in the **silver** table and exits
+non-zero when a check fails. It is the first task of the Airflow DAG, so the
+dbt marts are not rebuilt on bad data.
 
-Expectations enforced:
+It reads `delta.market.silver_market_ticks` through Trino, so the checks run
+as SQL inside Trino and no rows are copied out.
 
-- **Completeness** — `symbol`, `ltp`, `event_time` are never null.
-- **Validity** — `ltp`/`bid` strictly positive, `volume >= 1`, `spread >= 0`,
-  `side ∈ {BUY, SELL}`, `exchange ∈ {NSE, BSE}`, `symbol` within the known
-  instrument universe.
-- **Consistency** — `ask >= bid` on every row.
-- **Schema** — required columns exist.
+What it checks, on the last `QUALITY_LOOKBACK_MIN` minutes (default 15):
 
-Run manually:
+- **Schema**: every column the marts and dashboards use is present.
+- **Completeness**: `symbol`, `ltp` and `event_time` are never null.
+- **Validity**: `ltp` and `bid` are above zero, `volume` is at least 1,
+  `spread` is not negative, `side` is BUY or SELL, `exchange` is NSE or BSE,
+  and `symbol` is one of the instruments in `ingestion/instruments.py`.
+- **Consistency**: `ask >= bid` on every row.
+- **Coverage**: every instrument traded in the window.
+
+Exit codes: `0` all passed, `1` a check failed, `2` no rows in the window
+(the pipeline is not running).
+
+Run it by hand:
 
 ```bash
 make quality
-# or
-docker compose exec spark-master python3 /opt/quality/run_checkpoint.py
 ```
 
-Tune the validation window with `QUALITY_LOOKBACK_MIN` (default 60 minutes).
+The Spark job already drops invalid ticks before they reach silver (see
+`streaming/jobs/transforms.py`), so on a healthy pipeline every check passes.
+The gate is there for the day that stops being true: a change to the job, a
+producer sending something new, an instrument that went quiet.
+
+Great Expectations is installed in its own virtualenv in the Airflow image
+(`/opt/quality-venv`), because its dependencies clash with Airflow's.

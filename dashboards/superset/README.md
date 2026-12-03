@@ -1,18 +1,19 @@
 # Superset
 
-Superset boots with a pre-registered **Trino Lakehouse** database connection
-(`trino://admin@trino:8080/delta`).
+Superset is optional: `make up-superset` (or `make up-full`) starts it. It
+comes up with a **Trino Lakehouse** database connection already added
+(`trino://superset@trino:8080/delta`). No charts or dashboards are shipped;
+the live dashboard is the Grafana one.
 
-Login at http://localhost:8088 (admin / admin), then:
+Open http://localhost:8088 and log in (admin / admin unless you changed
+`SUPERSET_USER` / `SUPERSET_PASSWORD` in `.env`), then:
 
-1. **SQL Lab** → pick the *Trino Lakehouse* database → query the gold marts:
+1. **SQL Lab** → choose the *Trino Lakehouse* database → query the tables:
    ```sql
-   select * from delta.analytics.mart_sector_performance;
-   select * from delta.market.gold_ohlc_1min order by window_start desc limit 100;
+   select * from analytics.mart_sector_performance;
+   select * from market.gold_ohlc_1min order by window_start desc limit 100;
    ```
-2. Save a query as a **dataset**, then build charts/dashboards on top (e.g. a
-   candlestick from `gold_ohlc_1min`, a sector-turnover bar from
-   `mart_sector_performance`).
-
-Superset auto-refresh (dashboard settings → set a refresh interval, e.g. 10s)
-gives you the live dashboard on top of the streaming data.
+   The `analytics` tables exist once dbt has run (`make dbt-build`, or the
+   Airflow DAG).
+2. Save a query as a **dataset** and build charts on it, for example a sector
+   turnover bar chart from `mart_sector_performance`.

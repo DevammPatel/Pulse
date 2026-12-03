@@ -5,7 +5,7 @@ profile: market_lakehouse
 
 model-paths: ["models"]
 macro-paths: ["macros"]
-seed-paths: ["seeds"]
+test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
@@ -17,3 +17,8 @@ models:
     marts:
       +materialized: table
       +schema: analytics
+      # Rebuild by dropping the table and creating it again. dbt-trino's default
+      # builds a temporary table and renames it, and the catalog, which lives
+      # in S3, cannot rename. The cost: for a moment during each rebuild the
+      # table does not exist. (Trino 444 has no CREATE OR REPLACE for Delta.)
+      +on_table_exists: drop

@@ -1,4 +1,5 @@
--- Lightweight typed view over the silver ticks; the clean entry point for marts.
+-- Typed view over the silver ticks, for ad-hoc queries on recent ticks.
+-- The marts are built from the candles, which are kept for good.
 select
     symbol,
     exchange,
@@ -11,7 +12,7 @@ select
     cast(trade_value as double) as trade_value,
     side,
     event_time,
-    event_date
+    seq,
+    event_date,
+    event_hour
 from {{ source('market', 'silver_market_ticks') }}
-where ltp > 0
-  and ask >= bid
